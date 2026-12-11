@@ -1,4 +1,5 @@
 import { Link, useNavigate } from "react-router-dom";
+import { InstallAppButton } from "@/components/InstallAppButton";
 import { useEffect } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { FEEDBACK_FORM_URL } from "@/lib/constants";
@@ -41,6 +42,7 @@ const Landing = () => {
             <span className="cm-mono cm-text-dim text-[10px] uppercase tracking-[0.18em]">/ AI</span>
           </div>
           <nav className="flex items-center gap-1 sm:gap-2 text-sm">
+            <InstallAppButton className="flex items-center gap-1.5 px-3 py-1.5 cm-text-dim hover:text-[color:var(--cm-text)] transition-colors" />
             <Link
               to="/demo"
               className="px-3 py-1.5 cm-text-dim hover:text-[color:var(--cm-text)] transition-colors"
