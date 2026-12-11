@@ -1,90 +1,35 @@
-# Phase 1 — Today screen (the coach)
+# Cornerman: what's new in Lovable and how to use it
 
-Make Cornerman default to a coach view that issues one clear order, instead of dropping users on the Kanban tracker.
+## 1. Discovery findings
+- App is on the older "classic" setup (Vite + React Router). Lovable now offers a move to the modern TanStack Start setup, which gives proper server-rendered pages (better for search and link previews).
+- Emails (reminders, weekly digest) go through Resend with your own key. Lovable Email now handles app emails from your own domain, with scheduled sends and attachments, without a third-party key.
+- AI features already use Lovable's AI service; newer models are available, and per-request AI logs can now be inspected.
+- Payments run on Paddle (works; keep).
+- New built-in tools not yet used: SEO/AEO review, cookie-free visitor analytics with real-visitor performance, pre-publish security checks, cookie consent banner, installable app (PWA), framed screenshots for listings.
+- Public /roast page has no search-friendly metadata of its own and is the main growth page.
 
-## 1. Extract shared signal logic — `src/lib/cornerLogic.ts`
+## 2-4. Improvements (MoSCoW, effort, order)
+Credits are usage-based, so effort is given as Small / Medium / Large instead of exact numbers. Rough guide: Small = a few messages, Medium = a handful, Large = many messages over several sessions.
 
-New module, pure functions, no React. Move/duplicate-free extraction from `Dashboard.tsx`:
+| # | Improvement | MoSCoW | Effort |
+|---|---|---|---|
+| 1 | Run the new security review and fix findings before sale | Must | Small–Medium |
+| 2 | SEO/AEO review: titles, descriptions, share previews for /, /roast, /pricing; sitemap | Must | Small |
+| 3 | Move reminder + weekly digest emails to Lovable Email (own domain, drop Resend key) | Should | Medium |
+| 4 | Turn on visitor analytics review: track roast-to-signup funnel to prove traction for buyers | Should | Small |
+| 5 | Upgrade AI models used by the coach and roast; check AI logs for failures | Should | Small |
+| 6 | Cookie consent banner (UK/EU visitors) | Should | Small |
+| 7 | Installable app on phones (home screen icon, offline shell) | Could | Medium |
+| 8 | Framed product screenshots for the Acquire.com listing | Could | Small |
+| 9 | Migrate to TanStack Start for server-rendered pages | Could | Large |
+| 10 | Native phone app | Won't (now) | — |
 
-- `getStaleJobs(jobs, today)` — same-stage 14+ days, excludes accepted/rejected (existing `STALE_THRESHOLD_DAYS`).
-- `getGhostJobs(jobs, today)` — applied/phone with no upcoming events, 7+ days since created (existing `GHOST_THRESHOLD_DAYS`).
-- `getUpcomingEvents(jobs, days)` — 14-day window across events + closeDate.
-- `getPastUnloggedEvents(jobs, today)` — event date in past with `outcome == null`.
+## Recommended order
+1 → 2 → 4 → 5 → 3 → 6 → 8 → 7 → 9
 
-Refactor `Dashboard.tsx` to import these (no behaviour change there).
+Why: security and search first (they protect sale value), then measurement and AI quality, then email consolidation, then polish.
 
-Then export the core API:
-
-```ts
-type CornerAction = { label: string; view?: View; jobId?: string; eventId?: string; tool?: "coach"|"bootcamp"|"tailor"|"cover_letter"|"roast"|"add_job"|"log_outcome"|"move_rejected" };
-type CornerOrder = { id: string; priority: number; headline: string; detail: string; primary: CornerAction; secondary?: CornerAction };
-function getCornerOrders(jobs, cv, roastHistory): CornerOrder[];
-```
-
-Rules evaluated in strict priority order (1 = highest). Each matched rule emits one order per matching job (top one promoted as #1, rest stacked):
-
-1. Interview within 48h → bootcamp.
-2. Interview within 7d → interview coach.
-3. Past event with no outcome → outcome prompt.
-4. Quiet application (applied 7+d ago, no events, columnId in applied/phone) → cover-letter follow-up OR move-to-rejected.
-5. Stale (14+ d untouched, pre-applied stages: found) → open job / drop.
-6. Roast stale (no roast 30+d, or `cv.updated_at > lastRoast.createdAt`) → ruthless review.
-7. < 3 active applications (not rejected/accepted) → AddJobDialog.
-8. Fallback "Corner's quiet" order.
-
-Roast history input: derive from existing `useRuthlessReview` storage / `user_cvs.last_roast_at` (read whatever is already persisted; if nothing exists, treat as "no roast" — no new tables).
-
-## 2. New component — `src/components/TodayView.tsx`
-
-Props: `{ jobs, cv, onAction(action: CornerAction) }`.
-
-Layout (uses existing `cm-*` classes, Fraunces/IBM Plex/JetBrains tokens):
-
-```text
-TODAY'S ORDERS              (mono, uppercase, tracked)
-Tuesday, June 9             (Fraunces)
-
-+--------------------------- cm-roast-card -----------------+
-| Fight night is close.                  (Fraunces, large) |
-| Acme — Senior Engineer · interview in 36h                |
-| [ Open Bootcamp ]                       (amber primary)  |
-+-----------------------------------------------------------+
-
-Orders 2-4 (stacked compact rows, ghost CTA each)         | FIGHT RECORD (mono)
-- Time to spar — Globex · in 5d            [Open Coach]   | ROAST       72  +4
-- How did it go? — Initech phone screen    [Log outcome]  | INTERVIEWS  3
-- They've gone quiet — Soylent             [Draft chase]  | RESPONSE    28%
-
-Upcoming (next 14 days)  ← reuse existing upcoming-events strip from Dashboard, extracted into a small subcomponent
-```
-
-Mobile: right rail collapses below; FIGHT RECORD becomes a 3-cell mono row; respect stripped header + bottom toast offset; use native `overflow-y-auto` wrapper (per project rule).
-
-Fight Record stats (all derived client-side, no new fetches):
-- Roast score + delta: latest vs prior from existing roast records.
-- Interviews booked this month: count of events with `type==='interview'` and date in current month.
-- Response rate: jobs reaching phone+ / jobs in applied+ (rounded %).
-
-Action handler maps `CornerAction` to existing `AppPage`/`DemoPage` handlers (open AddJobDialog, set selectedJob + open Coach/Bootcamp/Tailor, open AI panel in cover_letter follow-up mode, log-outcome dialog already used by CalendarView).
-
-## 3. Wire as default — `src/pages/AppPage.tsx` and `src/pages/DemoPage.tsx`
-
-- Add `"today"` to the `View` union in `src/components/layout/AppHeader.tsx` (first chip, icon `Flame` or `Target`).
-- `AppPage`: change `useState<View>("board")` → `useState<View>("today")`. Render `<TodayView ... />` branch first. Keep Kanban available via the switcher (unchanged).
-- `DemoPage`: change default from `"ai"` → `"today"`; pass the existing canned demo jobs/cv straight to TodayView.
-- Empty-state branch (jobs.length === 0) stays as-is — only triggered if no jobs.
-
-## 4. Optional flourish — Corner Talk (built last)
-
-- New ai-assist mode `corner_talk` in `supabase/functions/ai-assist/index.ts`: system prompt = terse dry corner-coach, `max_tokens ~ 40`, returns one sentence. Skip the per-user free-tier counter for this mode (small, daily-capped server side via cache check).
-- Client cache: store `{ date: 'YYYY-MM-DD', line: string }` in existing `user_preferences` JSON column under key `corner_talk`. Fetch once per UTC day; if cached for today, use it; else call edge function, on success persist, on failure pick from a 10-line hardcoded fallback array in `cornerLogic.ts`.
-- Render as a single italicised mono line under the date header.
-
-## Files
-
-- New: `src/lib/cornerLogic.ts`, `src/components/TodayView.tsx`.
-- Edit: `src/components/Dashboard.tsx` (import from cornerLogic), `src/components/layout/AppHeader.tsx` (add Today chip), `src/pages/AppPage.tsx`, `src/pages/DemoPage.tsx`, `supabase/functions/ai-assist/index.ts` (corner_talk mode, last).
-
-## Out of scope
-
-No new tables. No edge-function changes except `corner_talk`. No changes to Kanban, AI Studio, or any existing tool internals.
+## Technical details
+- Security: security scan + Cloud linter (existing SECURITY DEFINER warnings).
+- Email: replace Resend calls in send-reminders and weekly-digest with Lovable Email transactional sends; needs a verified sender domain.
+- Migration (#9) touches routing everywhere; do last and only if the buyer values SEO.
